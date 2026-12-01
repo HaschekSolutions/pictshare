@@ -1461,22 +1461,78 @@ function getHost($url){
     return $host;  
 } 
 
+/**
+ * IPv4 blocks that are not globally reachable (IANA IPv4 Special-Purpose
+ * Address Registry, plus multicast). The "upload from URL" fetch must never
+ * connect to any of them.
+ *
+ * This is an explicit list on purpose: PHP's FILTER_FLAG_NO_PRIV_RANGE |
+ * FILTER_FLAG_NO_RES_RANGE only covers RFC 1918, loopback, link-local,
+ * 0.0.0.0/8 and 240.0.0.0/4 - it lets through 100.64.0.0/10 (CGNAT, also what
+ * Tailscale and some cloud-internal services use), 198.18.0.0/15 and others
+ * (GHSA-qgq8-pjrm-q3fg).
+ */
+function nonPublicIPv4Ranges()
+{
+    return array(
+        '0.0.0.0/8',        // "this network" (RFC 791)
+        '10.0.0.0/8',       // private (RFC 1918)
+        '100.64.0.0/10',    // shared address space / CGNAT (RFC 6598)
+        '127.0.0.0/8',      // loopback
+        '169.254.0.0/16',   // link-local, cloud metadata services
+        '172.16.0.0/12',    // private (RFC 1918)
+        '192.0.0.0/24',     // IETF protocol assignments (RFC 6890)
+        '192.0.2.0/24',     // documentation TEST-NET-1 (RFC 5737)
+        '192.88.99.0/24',   // deprecated 6to4 relay anycast (RFC 7526)
+        '192.168.0.0/16',   // private (RFC 1918)
+        '198.18.0.0/15',    // benchmarking (RFC 2544)
+        '198.51.100.0/24',  // documentation TEST-NET-2 (RFC 5737)
+        '203.0.113.0/24',   // documentation TEST-NET-3 (RFC 5737)
+        '224.0.0.0/4',      // multicast
+        '240.0.0.0/4',      // reserved, incl. limited broadcast
+    );
+}
+
+/**
+ * Blocks inside the IPv6 global unicast space (2000::/3) that are not
+ * globally reachable or that tunnel to an embedded IPv4 address. Everything
+ * outside 2000::/3 (loopback, IPv4-mapped, NAT64, ULA, link-local,
+ * multicast, ...) is rejected by is_public_ipv6() without needing a list.
+ */
+function nonPublicIPv6Ranges()
+{
+    return array(
+        '2001::/23',        // IETF protocol assignments, incl. Teredo, ORCHID, benchmarking
+        '2001:db8::/32',    // documentation (RFC 3849)
+        '2002::/16',        // 6to4 - embeds an arbitrary IPv4 address (RFC 3056)
+        '3fff::/20',        // documentation (RFC 9637)
+    );
+}
+
 function is_public_ipv4($ip=NULL)
 {
-    return filter_var(
-        $ip,
-        FILTER_VALIDATE_IP,
-        FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
-    ) === $ip ? TRUE : FALSE;
+    if(!is_string($ip) || filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== $ip)
+        return FALSE;
+
+    foreach(nonPublicIPv4Ranges() as $range)
+        if(isIPInRange($ip, $range)) return FALSE;
+
+    return TRUE;
 }
 
 function is_public_ipv6($ip=NULL)
 {
-    return filter_var(
-        $ip,
-        FILTER_VALIDATE_IP,
-        FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
-    ) === $ip ? TRUE : FALSE;
+    if(!is_string($ip) || filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== $ip)
+        return FALSE;
+
+    // only global unicast can be public at all
+    if(!isIPInRange($ip, '2000::/3'))
+        return FALSE;
+
+    foreach(nonPublicIPv6Ranges() as $range)
+        if(isIPInRange($ip, $range)) return FALSE;
+
+    return TRUE;
 }
 
 function assetUrl($path)
