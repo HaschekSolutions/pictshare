@@ -73,9 +73,10 @@ Redis stores `cache:byurl:<url>` (URL → controller+hash mapping), `served:<has
 | POST | `/api/geturl` | Download & store remote URL |
 | POST | `/api/base64` | Upload base64-encoded file |
 | POST | `/api/passthrough/image` | Process image with modifiers, return directly |
+| POST | `/api/update/<hash>` | Replace an HTML page in place (needs `delete_code` + `htmluploadcode`) |
 | GET | `/api/info` | File metadata |
 | GET | `/api/debug` | Server diagnostics |
-| POST | `/mcp` | MCP server (JSON-RPC, tools: upload_from_url, upload_base64, upload_html, get_file_info, delete_file, create_album, transform_image) |
+| POST | `/mcp` | MCP server (JSON-RPC, tools: upload_from_url, upload_base64, upload_html, update_html, get_file_info, delete_file, create_album, transform_image) |
 
 ### Adding a New Content Type
 

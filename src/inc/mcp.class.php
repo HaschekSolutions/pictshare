@@ -71,6 +71,20 @@ class PictShareMcp
                     .'and has given you that code. Returns hash, public url and delete_code.'
             )
             ->addTool(
+                handler: function (string $hash, string $html, string $delete_code, string $html_upload_code): array {
+                    return PictShareMcp::callApi(['update', sanatizeString(trim($hash))], [
+                        'base64' => 'base64,'.base64_encode($html),
+                        'delete_code' => trim($delete_code),
+                        'htmluploadcode' => $html_upload_code,
+                    ]);
+                },
+                name: 'update_html',
+                description: 'Replace the content of an HTML page previously published with upload_html, '
+                    .'keeping its hash and URL. Needs the page\'s delete_code (from upload_html) and the same '
+                    .'separate html_upload_code. Same risk as upload_html: only use it when a user explicitly '
+                    .'asks you to update a page and has given you both codes. Returns hash, url and revision.'
+            )
+            ->addTool(
                 handler: function (string $hash): array {
                     return PictShareMcp::callApi(['info', sanatizeString(trim($hash))]);
                 },

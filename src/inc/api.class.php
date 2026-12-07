@@ -20,6 +20,7 @@ class API
             'passthrough' => $this->passthrough(),
             'upload' => $this->upload(),
             'delete' => $this->delete(),
+            'update' => $this->update(),
             'album' => $this->createAlbum(),
             'info' => $this->info(),
             'debug' => $this->debug(),
@@ -246,7 +247,7 @@ class API
         // meta.json also holds the delete code, uploader details (ip, useragent, ..), the
         // original filename and view stats, so only fields that are safe to show to
         // anyone who knows the hash are returned
-        $public = ['mime', 'size', 'size_human', 'hash', 'sha1', 'uploaded', 'type', 'hashes', 'created'];
+        $public = ['mime', 'size', 'size_human', 'hash', 'sha1', 'uploaded', 'updated', 'revision', 'type', 'hashes', 'created'];
 
         return array_intersect_key(getMetadataOfHash($hash) ?: [], array_flip($public));
     }
@@ -268,6 +269,114 @@ class API
 
         deleteHash($hash);
         return ['status' => 'ok', 'hash' => $hash];
+    }
+
+    /**
+     * Replace the content of an existing file in place, keeping its hash/URL.
+     * URL pattern: /api/update/{hash}, with delete_code plus the new content as
+     * file (multipart) or base64. Only content controllers that implement
+     * handleUpdate() support this (currently HTML), and they run their own upload
+     * gate on top (HtmlController re-checks htmluploadcode).
+     */
+    public function update(): array
+    {
+        try {
+            $this->checkUploaderPermissions();
+        } catch (Exception $e) {
+            return ['status' => 'err', 'reason' => $e->getMessage()];
+        }
+
+        $hash = sanatizeString(trim((string)($this->url[1] ?? '')));
+        $code = $_REQUEST['delete_code'] ?? '';
+
+        if (!$hash || !$code)
+            return ['status' => 'err', 'reason' => 'Missing hash or delete_code'];
+
+        if (!isExistingHash($hash))
+            return ['status' => 'err', 'reason' => 'Hash not found'];
+
+        if (!isValidDeleteCode($hash, $code)) {
+            addToLog(getUserIP() . " tried to update $hash with an invalid delete code");
+            return ['status' => 'err', 'reason' => 'Invalid delete code'];
+        }
+
+        $cc = null;
+        $ext = strtolower(getExtensionOfFilename($hash));
+        foreach (loadAllContentControllers() as $ccName) {
+            $instance = new $ccName();
+            if (in_array($ext, $instance->getRegisteredExtensions())) {
+                $cc = $instance;
+                break;
+            }
+        }
+        if (!$cc || !method_exists($cc, 'handleUpdate'))
+            return ['status' => 'err', 'reason' => 'This file type can not be updated'];
+
+        if (method_exists($cc, 'checkUploadAllowed') && !$cc->checkUploadAllowed())
+            return ['status' => 'err', 'reason' => 'Upload not allowed for this content type'];
+
+        $tmpfile = getTempFilePath('upd');
+        try {
+            if (isset($_REQUEST['base64']))
+                $this->base64ToFile($_REQUEST['base64'], $tmpfile);
+            else if (isset($_FILES['file']) && is_array($_FILES['file']) && $_FILES['file']['error'] == UPLOAD_ERR_OK)
+                copy($_FILES['file']['tmp_name'], $tmpfile);
+            else
+                return ['status' => 'err', 'reason' => 'No file uploaded'];
+
+            if (!is_file($tmpfile) || filesize($tmpfile) === 0)
+                return ['status' => 'err', 'reason' => 'Empty file'];
+
+            $type = getFileMimeType($tmpfile);
+            if (!$cc->mimes || !in_array($type, $cc->mimes))
+                return ['status' => 'err', 'reason' => 'Unsupported mime type for this hash: ' . $type];
+
+            $sha1 = sha1_file($tmpfile);
+            $meta = getMetadataOfHash($hash) ?: [];
+            $oldSha1 = $meta['sha1'] ?? sha1_file(getDataDir() . DS . $hash . DS . $hash);
+
+            if ($sha1 === $oldSha1)
+                return ['status' => 'ok', 'hash' => $hash, 'url' => getURL() . $hash, 'unchanged' => true];
+
+            if ($this->isFileInNaughtyList($sha1)) {
+                addToLog(getUserIP() . " tried to update $hash with the SHA1: $sha1 but it was previously deleted and therefore on the naughty list");
+                return ['status' => 'err', 'reason' => 'File is in the naughty list'];
+            }
+
+            $answer = $cc->handleUpdate($tmpfile, $hash);
+            if (($answer['status'] ?? 'err') !== 'ok')
+                return ['status' => 'err', 'reason' => $answer['reason'] ?? 'Update failed'];
+
+            removeSha1($hash, $oldSha1);
+            addSha1($hash, $sha1);
+
+            $size = filesize(getDataDir() . DS . $hash . DS . $hash);
+            $now = time();
+            $revision = (int)($meta['revision'] ?? 1) + 1;
+            updateMetaData($hash, [
+                'mime' => $type,
+                'size' => $size,
+                'size_human' => renderSize($size),
+                'sha1' => $sha1,
+                'updated' => $now,
+                'revision' => $revision,
+            ]);
+
+            storageControllerReplace($hash);
+
+            addToLog(getUserIP() . " updated $hash (sha1 $oldSha1 -> $sha1)");
+
+            return [
+                'status' => 'ok',
+                'hash' => $hash,
+                'url' => getURL() . $hash,
+                'updated' => $now,
+                'revision' => $revision,
+            ];
+        } finally {
+            if (is_file($tmpfile))
+                unlink($tmpfile);
+        }
     }
 
     public function createAlbum(): array

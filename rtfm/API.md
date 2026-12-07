@@ -246,3 +246,52 @@ Common errors:
 - `Hash not found: <h>` — one of the referenced hashes does not exist on this server
 
 Visit the returned `url` to view the gallery. Visit the `delete_url` to delete the album (member files remain).
+
+# update
+
+Replace the content of an uploaded **HTML page** in place: the hash and URL stay the same, so links you've already shared keep working. Only HTML pages can be updated (see [HTML hosting](/rtfm/CONFIG.md#html-hosting-dangerous---disabled-by-default)). Images, videos and the like stay immutable because derived versions (resizes, filters, ...) are cached next to the original.
+
+- URL: `https://pictshare.net/api/update/<hash>`
+- Method: POST
+- Body vars:
+  - `delete_code`: the delete code returned when the page was uploaded (or the `MASTER_DELETE_CODE`)
+  - `htmluploadcode`: the instance's `HTML_UPLOAD_CODE`. An update puts new script on the domain, so the delete code alone is not enough
+  - the new content, either as `file` (multipart) or as `base64` (`data:text/html;base64,...`)
+  - `uploadcode`: required when `UPLOAD_CODE` is configured, same as for uploads
+- Answer: JSON
+
+The new content must be HTML too, and it is checked against the naughty list like an upload. The previous version is kept on the server as `data/<hash>/previous` (one level, local only) so an admin can roll back by hand. `/api/info` shows `updated` and `revision` for pages that were updated. Pages are served with `Cache-Control: no-cache`, so browsers pick up the new version right away.
+
+## Example
+
+```
+curl -s -X POST \
+  -F "delete_code=4l0w04l4s42xddt2s5mrj1wikxz11l5z" \
+  -F "htmluploadcode=YOUR_HTML_UPLOAD_CODE" \
+  -F "file=@page.html" \
+  https://pictshare.net/api/update/k3j9xq.html
+```
+
+Answer from the server:
+
+```json
+{
+  "status": "ok",
+  "hash": "k3j9xq.html",
+  "url": "https://pictshare.net/k3j9xq.html",
+  "updated": 1796630400,
+  "revision": 2
+}
+```
+
+If the new content is identical to what's stored, nothing changes and the answer contains `"unchanged": true`.
+
+Common errors:
+
+- `Missing hash or delete_code`
+- `Hash not found`
+- `Invalid delete code`
+- `This file type can not be updated`: the hash isn't an HTML page
+- `Upload not allowed for this content type`: HTML hosting is off or `htmluploadcode` is wrong
+- `Unsupported mime type for this hash: <type>`: the new content isn't HTML
+- `File is in the naughty list`

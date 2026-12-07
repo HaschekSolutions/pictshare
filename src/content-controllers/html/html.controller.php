@@ -83,6 +83,45 @@ class HtmlController implements ContentController
         return array('status'=>'ok','hash'=>$hash,'url'=>getURL().$hash);
     }
 
+    /**
+     * Optional hook api.class.php's update() looks for (via method_exists): only
+     * controllers that implement it can have a stored file replaced in place. HTML
+     * pages are the only type where "same URL, new content" makes sense - images
+     * etc. have derived variants cached next to the original that would go stale.
+     *
+     * The caller has already verified the hash's delete code; this re-checks the
+     * html upload code, since an update puts new script on the domain just like an
+     * upload does. The previous version is kept as data/<hash>/previous (local
+     * only, for manual rollback) and the new file is moved into place atomically.
+     */
+    public function handleUpdate($tmpfile,$hash)
+    {
+        if (!$this->checkUploadAllowed())
+            return array('status'=>'err','reason'=>'HTML hosting is disabled or an incorrect html upload code was provided');
+
+        if (!in_array(strtolower(getExtensionOfFilename($hash)), $this->getRegisteredExtensions()))
+            return array('status'=>'err','reason'=>'Not an HTML hash');
+
+        $dir = getDataDir().DS.$hash;
+        $target = $dir.DS.$hash;
+        if (!is_file($target))
+            return array('status'=>'err','reason'=>'File not available on this server');
+
+        $staging = $dir.DS.$hash.'.updating';
+        if (!copy($tmpfile, $staging))
+            return array('status'=>'err','reason'=>'Could not write the new version');
+
+        copy($target, $dir.DS.'previous');
+
+        if (!rename($staging, $target))
+        {
+            @unlink($staging);
+            return array('status'=>'err','reason'=>'Could not replace the stored file');
+        }
+
+        return array('status'=>'ok','hash'=>$hash,'url'=>getURL().$hash);
+    }
+
     public function handleHash($hash,$url,$path=false)
     {
         if(!self::isEnabled())
@@ -113,6 +152,9 @@ class HtmlController implements ContentController
         }
 
         header('Content-Type: text/html; charset=utf-8');
+        // pages can be replaced in place (API update), so browsers and proxies
+        // must revalidate instead of holding on to an old version
+        header('Cache-Control: no-cache');
         serveFile($path);
     }
 }

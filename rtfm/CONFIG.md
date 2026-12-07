@@ -58,6 +58,8 @@ It is off unless you explicitly set both of the following:
 | HTML_HOSTING_ENABLED    | bool    | Must be `true` to enable HTML hosting at all |
 | HTML_UPLOAD_CODE        | string  | Required, separate from `UPLOAD_CODE`. Must be sent as the `htmluploadcode` request field (or the `html_upload_code` argument on the MCP `upload_html` tool) to publish a page. Uploads without it are always rejected, even if your instance otherwise allows anonymous uploads |
 
+Published pages can be replaced in place via [`/api/update`](/rtfm/API.md#update) (MCP: `update_html`), which needs the page's delete code **and** `HTML_UPLOAD_CODE`: a leaked delete code alone can't be used to swap in new script.
+
 If `HTML_HOSTING_ENABLED` is `true` but `HTML_UPLOAD_CODE` is empty, hosting stays disabled - the server logs a warning on every boot either way so this is never silent. If you've whitelisted `CONTENTCONTROLLERS`, you must also add `HTML` to that list.
 
 # Storage controllers
