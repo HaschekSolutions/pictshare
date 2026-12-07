@@ -121,6 +121,7 @@ class McpServerTest extends PictShareTestCase
         $this->assertContains('upload_from_url', $names);
         $this->assertContains('upload_base64', $names);
         $this->assertContains('upload_html', $names);
+        $this->assertContains('update_html', $names);
     }
 
     public function testUploadHtmlWithCorrectCode(): void
@@ -140,6 +141,45 @@ class McpServerTest extends PictShareTestCase
         $res = $this->toolResult($this->callTool('upload_html', [
             'html' => '<html><body>hi</body></html>',
             'html_upload_code' => 'wrong',
+        ]));
+        $this->assertTrue($res['isError']);
+    }
+
+    public function testUpdateHtmlReplacesPage(): void
+    {
+        $up = $this->toolResult($this->callTool('upload_html', [
+            'html' => '<html><body>before ' . uniqid() . '</body></html>',
+            'html_upload_code' => HTML_UPLOAD_CODE,
+        ]));
+        $this->assertFalse($up['isError'], 'tool errored: ' . json_encode($up['data']));
+        $hash = $up['data']['hash'];
+        $this->uploadedHashes[] = $hash;
+
+        $new = '<html><body>after ' . uniqid() . '</body></html>';
+        $res = $this->toolResult($this->callTool('update_html', [
+            'hash' => $hash,
+            'html' => $new,
+            'delete_code' => $up['data']['delete_code'],
+            'html_upload_code' => HTML_UPLOAD_CODE,
+        ]));
+        $this->assertFalse($res['isError'], 'tool errored: ' . json_encode($res['data']));
+        $this->assertSame($hash, $res['data']['hash']);
+        $this->assertSame($new, file_get_contents(TEST_DATA_DIR . DS . $hash . DS . $hash));
+    }
+
+    public function testUpdateHtmlRejectsWrongDeleteCode(): void
+    {
+        $up = $this->toolResult($this->callTool('upload_html', [
+            'html' => '<html><body>keep ' . uniqid() . '</body></html>',
+            'html_upload_code' => HTML_UPLOAD_CODE,
+        ]));
+        $this->uploadedHashes[] = $up['data']['hash'];
+
+        $res = $this->toolResult($this->callTool('update_html', [
+            'hash' => $up['data']['hash'],
+            'html' => '<html><body>evil</body></html>',
+            'delete_code' => 'wrong',
+            'html_upload_code' => HTML_UPLOAD_CODE,
         ]));
         $this->assertTrue($res['isError']);
     }

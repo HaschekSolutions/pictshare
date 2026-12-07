@@ -372,6 +372,24 @@ function storageControllerUpload($hash)
     return $allgood;
 }
 
+// a file's content changed in place (API update): storage controllers that won't
+// overwrite an existing object (eg the alt folder) get the old copy removed first,
+// then the new one is pushed like a fresh upload
+function storageControllerReplace($hash)
+{
+    foreach(getStorageControllers() as $contr)
+    {
+        $controller = new $contr();
+        if($controller->isEnabled()!==true) continue;
+        //both names, like deleteHash(): the copy may predate an ENCRYPTION_KEY change
+        foreach([$hash, $hash.'.enc'] as $storedName)
+            if($controller->hashExists($storedName))
+                $controller->deleteFile($storedName);
+    }
+
+    return storageControllerUpload($hash);
+}
+
 function stringInFile($string,$file)
 {
     $handle = is_file($file) ? @fopen($file, 'r') : false;
@@ -778,6 +796,43 @@ function addSha1($hash,$sha1)
         fclose($fp);
     }
     return true;
+}
+
+// drops the "<sha1>;<hash>" line from the sha1 index, eg when a file's content is
+// replaced: otherwise uploading the old content again would be deduplicated onto a
+// hash that no longer serves it. Only the exact pair is removed, so the same sha1
+// pointing at a different hash stays.
+function removeSha1($hash,$sha1)
+{
+    if(!$sha1 || !$hash) return false;
+    $shafile = getDataDir().DS.'sha1.csv';
+    if(!file_exists($shafile)) return false;
+
+    $fp = fopen($shafile,'c+');
+    if(!$fp) return false;
+    flock($fp,LOCK_EX);
+
+    $kept = '';
+    $removed = false;
+    while(($line = fgets($fp)) !== false)
+    {
+        if(rtrim($line,"\r\n")===$sha1.';'.$hash)
+            $removed = true;
+        else
+            $kept .= $line;
+    }
+
+    if($removed)
+    {
+        ftruncate($fp,0);
+        rewind($fp);
+        fwrite($fp,$kept);
+        fflush($fp);
+    }
+
+    flock($fp,LOCK_UN);
+    fclose($fp);
+    return $removed;
 }
 
 function isSize($var)

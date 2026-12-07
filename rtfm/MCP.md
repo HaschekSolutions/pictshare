@@ -97,6 +97,19 @@ Publishes a self-contained HTML page (inline CSS/JS allowed) verbatim on this do
 
 Returns the same structure as `upload_from_url`.
 
+### update_html
+
+Replaces the content of a page published with `upload_html`, keeping its hash and URL. Needs the page's `delete_code` (returned by `upload_html`) **and** the same `html_upload_code`. Same risk as `upload_html`: only call it when a user has explicitly asked you to update a page and has given you both codes.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `hash` | string | yes | Hash of the page, e.g. `k3j9xq.html` |
+| `html` | string | yes | New raw HTML content of the page |
+| `delete_code` | string | yes | The page's delete code from `upload_html` |
+| `html_upload_code` | string | yes | The instance's `HTML_UPLOAD_CODE` |
+
+Returns `hash`, `url`, `updated` and `revision` (or `unchanged: true` if the content didn't change). See [`/api/update`](/rtfm/API.md#update).
+
 ### get_file_info
 
 Fetches metadata of an uploaded file.
