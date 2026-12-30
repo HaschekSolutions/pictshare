@@ -106,9 +106,8 @@ class API
         }
 
         //check if uploader has privided a requested hash name 
-        if (isset($_REQUEST['hash']))
-            $hash = sanatizeString(trim($_REQUEST['hash']));
-        else
+        $hash = sanatizeString(trim($_REQUEST['hash'] ?? ''));
+        if ($hash === '') //none given or nothing usable left: generate a random one
             $hash = false;
 
 
