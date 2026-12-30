@@ -153,7 +153,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         }
                         // If user wanted MD but got TXT (or vice versa), we might want to rename it,
                         // but the current API logic determines type by content.
-                        // For text/markdown, we might need to adjust src/api/upload.php
+                        // For text/markdown, we might need to adjust src/inc/api.class.php
                         uploadInfo.insertAdjacentHTML("beforeend",
                             renderMessage("Paste uploaded as <a target='_blank' href='/" + data.hash + "'>" + data.hash + "</a>", "URL: <a target='_blank' href='" + data.url + "'>" + data.url + "</a> <button class='btn btn-primary btn-sm' onClick='navigator.clipboard.writeText(\"" + data.url + "\");'>Copy URL</button> " + qrButton(data.url), "success")
                         );
