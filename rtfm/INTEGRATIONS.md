@@ -1,7 +1,7 @@
 # Integrating PictShare in other programs
 
 - [MCP server](/rtfm/MCP.md) — connect LLM agents like Claude Code / Claude Desktop
-- [Pastebinit](/rtfm/PASTEBINIT.md)
+- [Pastebinit](/rtfm/PASTEBINIT.md) (no longer supported, with an alternative)
 - Chrome Browser extension: https://chrome.google.com/webstore/detail/pictshare-1-click-imagesc/mgomffcdpnohakmlhhjmiemlolonpafc
   - Source: https://github.com/hascheksolutions/PictShare-Chrome-extension
 - Plugin to upload images with ShareX: https://github.com/ShareX/CustomUploaders/blob/master/pictshare.net.sxcu
@@ -17,7 +17,7 @@ Requirements:
 # filename: pictshare.sh
 # usage: ./pictshare.sh /path/to/image.jpg
 
-result=$(curl -s -F "file=@${1}" https://pictshare.net/api/upload.php | jq -r .url)
+result=$(curl -s -F "file=@${1}" https://pictshare.net/api/upload | jq -r .url)
 echo $result
 ```
 
@@ -40,7 +40,7 @@ if [[ $# -eq 0 ]] ; then
     exit 0
 fi
 
-result=$(curl -s -F "file=@${1}" https://pictshare.net/api/upload.php | jq -r .url)
+result=$(curl -s -F "file=@${1}" https://pictshare.net/api/upload | jq -r .url)
 
 xclip -selection clipboard -t image/png -i $1
 google-chrome $result
@@ -94,7 +94,7 @@ begin {
 }
 process {
     # Upload screenshot
-    $Response = $(curl -s -F "file=@$File" $Protocol//$Address/api/upload.php) | ConvertFrom-Json
+    $Response = $(curl -s -F "file=@$File" $Protocol//$Address/api/upload) | ConvertFrom-Json
     if ($Response.status -like "ok") {
         if ($NoSaveToClipboard){
             # Don't save url to clipboard
@@ -108,7 +108,7 @@ process {
     }
 }
 end {}
-
+```
 
 # PHP
 
@@ -120,16 +120,14 @@ end {}
 function pictshareUploadImage($path,$hash=false)
 {
     if(!file_exists($path)) return false;
-    $request = curl_init('https://pictshare.net/api/upload.php');
+    $request = curl_init('https://pictshare.net/api/upload');
     
+    // only send a hash if there is one, an empty value would be used as the file name
+    $fields = array('file' => curl_file_create($path));
+    if($hash) $fields['hash'] = $hash;
+
     curl_setopt($request, CURLOPT_POST, true);
-    curl_setopt(
-        $request,
-        CURLOPT_POSTFIELDS,
-        array(
-        'file' => curl_file_create($path),
-        'hash'=>$hash
-        ));
+    curl_setopt($request, CURLOPT_POSTFIELDS, $fields);
 
     // output the response
     curl_setopt($request, CURLOPT_RETURNTRANSFER, true);

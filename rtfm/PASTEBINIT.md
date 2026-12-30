@@ -1,25 +1,15 @@
-# How to use Pictshare text upload with pastebinit
+# Uploading text from the command line
 
-1. Install [pastebinit](https://help.ubuntu.com/community/Pastebinit)
-2. Create a file in /usr/share/pastebinit.d/ called "pictshare.net.conf"
-3. Paste the following lines in this new file:
+[pastebinit](https://help.ubuntu.com/community/Pastebinit) only works with PictShare v2. It relied on `/api/pastebin.php`, which no longer exists in v3.
+
+Use curl instead (requires `jq`). Put this in your `.bashrc` or `.zshrc`:
 
 ```
-[pastebin]
-basename = pictshare.net
-regexp = https://pictshare.net
-https = true
-
-[format]
-content = api_paste_code
-page = page
-regexp = regexp
-
-[defaults]
-page = /api/pastebin.php
-regexp = (.*)
+pictpaste () {
+    curl -s -F "file=@-" https://pictshare.net/api/upload | jq -r '.url';
+}
 ```
 
-Now you should be able to use pastebinit like this: ```echo "hello world" | pastebinit -b pictshare.net```
+Usage: ```echo "hello world" | pictpaste```
 
-If you want to use pictshare as your default you can either make an alias or edit ```/usr/bin/pastebinit``` and set ```defaultPB = "pictshare.net"```
+If your instance sets `UPLOAD_CODE`, add `-F "uploadcode=YOUR_UPLOAD_CODE"` to the curl command.

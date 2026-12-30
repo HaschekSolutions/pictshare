@@ -1,11 +1,14 @@
 # API
 
+> The `/api/*.php` URLs from PictShare v2 (`upload.php`, `geturl.php`, `base64.php`, `pastebin.php`, `info.php`) no longer exist in v3. Use the endpoints below instead.
+
 # upload
 
 - URL https://pictshare.net/api/upload
 - Method: POST file
 - Post var name: file
 - Answer type: JSON
+- Auth: `uploadcode` is required when `UPLOAD_CODE` is configured, and `ALLOWED_SUBNET` limits who can upload
 
 If the upload was successful answer will look like this
 
@@ -22,7 +25,7 @@ If there is an error the server will answer with status:err and a reason
 ```json
 {
     "status":"err",
-    "reason":"Unsupported filetype"
+    "reason":"Unsupported mime type: application/octet-stream"
 }
 ```
 
@@ -51,27 +54,39 @@ Usage:
 $ cat path/to/image.jpg | pict
 ```
 
-Repsonse:
+Response:
 ```
 https://pictshare.net/y1b6hr.jpg
 ```
 
-# geturl.php
+# upload from a URL
 
-- URL https://pictshare.net/api/geturl.php
-- Method: GET
-- Var name: url
-- Answer type: JSON
+- URL: `https://pictshare.net/api/upload`
+- Method: GET or POST
+- Var name: `url`
+- Auth: same as upload
+- Answer: JSON, same as for file uploads
 
-Upload content by providing a link to the content. If the link points to a website, the HTML of the page is uploaded as a text bin.
+PictShare downloads the file (max. 20 MB) and stores it. Only public http(s) addresses are allowed, and the file type must be supported. Web pages are rejected.
+
+### Examples
+
+1. Uploading a Video from Imgur
+
+```
+curl --data-urlencode "url=https://i.imgur.com/qQstLQt.mp4" https://pictshare.net/api/upload
+```
+
+Answer from the server:
 
 ```json
 {
-    "status":"ok",
-    "hash":"y1b6hr.jpg",
-    "url":"https://pictshare.net/y1b6hr.jpg",
-    "delete_code": "aqxqlv3kqokxd15xpkqp8zjljpqerveu",
-    "delete_url":   "https://pictshare.net/delete_aqxqlv3kqokxd15xpkqp8zjljpqerveu/2mr2va.txt"
+  "status": "ok",
+  "hash": "u0ni1m.mp4",
+  "filetype": "video/mp4",
+  "url": "https://pictshare.net/u0ni1m.mp4",
+  "delete_code": "aqxqlv3kqokxd15xpkqp8zjljpqerveu",
+  "delete_url": "https://pictshare.net/delete_aqxqlv3kqokxd15xpkqp8zjljpqerveu/u0ni1m.mp4"
 }
 ```
 
@@ -80,51 +95,16 @@ If there is an error the server will answer with status:err and a reason
 ```json
 {
     "status":"err",
-    "reason":"Unsupported filetype"
+    "reason":"Unsupported mime type: text/html"
 }
 ```
 
-### Examples
-
-1. Uploading the HTML of xkcd.com
-
-```curl -s https://pictshare.net/api/geturl.php?url=https://xkcd.com```
-
-Answer from the server:
-```json
-{
-  "status": "ok",
-  "hash": "2mr2va.txt",
-  "url": "https://pictshare.net/2mr2va.txt",
-  "filetype": "text",
-  "delete_code": "aqxqlv3kqokxd15xpkqp8zjljpqerveu",
-  "delete_url": "https://pictshare.net/delete_aqxqlv3kqokxd15xpkqp8zjljpqerveu/2mr2va.txt"
-}
-```
-
-2. Uploading a Video from Imgur
-
-```curl https://pictshare.net/api/geturl.php?url=https://i.imgur.com/qQstLQt.mp4```
-
-Answer from the server:
-
-```json
-{
-  "status": "ok",
-  "hash": "u0ni1m.mp4",
-  "url": "https://pictshare.net/u0ni1m.mp4",
-  "filetype": "mp4",
-  "delete_code": "aqxqlv3kqokxd15xpkqp8zjljpqerveu",
-  "delete_url": "https://pictshare.net/delete_aqxqlv3kqokxd15xpkqp8zjljpqerveu/u0ni1m.mp4"
-}
-```
-
-3. Uploading from the commandline using alias, requires `jq` package for json response decoding
+2. Uploading from the commandline using alias, requires `jq` package for json response decoding
 
 Put this in your `.bashrc` or `.zshrc`:
 ```
 pictget () {
-    curl -s "hhttps://pictshare.net/api/geturl.php?url=$1" | jq -r '.url';
+    curl -s --data-urlencode "url=$1" https://pictshare.net/api/upload | jq -r '.url';
 }
 ```
 
@@ -133,74 +113,69 @@ Usage:
 $ pictget https://i.imgur.com/qQstLQt.mp4
 ```
 
-Repsonse:
+Response:
 ```
 https://pictshare.net/u0ni1m.mp4
 ```
 
----
+# upload text
 
-# pasetebin.php
-- URL https://pictshare.net/api/pastebin.php
-- Method: POST/GET text
-- Post var name: api_paste_code
-- Answer: Plaintext URL to pasted bin
+Text is uploaded like any other file.
 
-This API can be used to directly post text. Server responds with the URL to the bin or with an error message
+### Examples
 
-### Example
+1. Creating a new text bin that reads "Hello World"
 
-Creating a new text bin that ready "Hello World"
-
-```curl -F "api_paste_code=Hello World" https://pictshare.net/api/pastebin.php```
-
-Answer from the server:
-```https://pictshare.net/vekjy4e5rr.txt```
-
-# info.php
-- URL https://pictshare.net/api/info.php
-- Method: POST/GET text
-- Query var name: hash
-- Answer: JSON
-
-This API will get information about any given hash.
-
-## Example
-
-```curl https://pictshare.net/api/info.php?hash=9k3rbw.mp4```
-
-Answer from the server:
-
-```json
-{
-  "status": "ok",
-  "hash": "9k3rbw.mp4",
-  "size_bytes": 2513225,
-  "size_interpreted": "2.4 MB",
-  "type": "video/mp4",
-  "type_interpreted": "mp4"
-}
+```
+curl -F "file=Hello World;filename=paste.txt" https://pictshare.net/api/upload
 ```
 
-# base64.php
-- URL https://pictshare.net/api/upload
-- Query var name: base64
+2. Uploading the output of a command
+
+```
+dmesg | curl -F "file=@-" https://pictshare.net/api/upload
+```
+
+# upload base64
+
+- URL: `https://pictshare.net/api/upload`
+- Method: POST
+- Var name: `base64`, a data URI such as `data:image/jpeg;base64,...`
+- Auth: same as upload
+- Answer: JSON, same as for file uploads
+
+## Example
+
+Upload local image "test.jpg" to pictshare
+
+```
+(echo -n "base64="; echo -n "data:image/jpeg;base64,$(base64 -w 0 test.jpg)") | curl --data @- https://pictshare.net/api/upload
+```
+
+# info
+
+Get information about an uploaded file.
+
+- URL: `https://pictshare.net/api/info/[hash]`
+- Method: GET
 - Answer: JSON
 
 ## Example
 
-Upload local image "test.jpg" to pictshare 
+```
+curl https://pictshare.net/api/info/9k3rbw.mp4
+```
 
-```(echo -n "base64="; echo -n "data:image/jpeg;base64,$(base64 -w 0 test.jpg)") | curl --data @- https://pictshare.net/api/upload```
+Answer from the server:
 
 ```json
 {
-  "status": "ok",
-  "hash": "lpl119.jpg",
-  "url": "https://dev.pictshare.net/lpl119.jpg",
-  "filetype": "jpeg",
-  "delete_code": "z0e1mdo8szxnauspxp2f080e4wd4ycf2",
-  "delete_url": "https://dev.pictshare.net/delete_z0e1mdo8szxnauspxp2f080e4wd4ycf2/lpl119.jpg"
+  "mime": "video/mp4",
+  "size": 2513225,
+  "size_human": "2.4 MB",
+  "hash": "9k3rbw.mp4",
+  "sha1": "9df2e502f45b4d6b44af329d2e9ca68bdf3cf235",
+  "uploaded": 1798627561
 }
 ```
 
