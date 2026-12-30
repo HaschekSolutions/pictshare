@@ -40,6 +40,9 @@ class MarkdownController implements ContentController
             $content = file_get_contents($path);
             
             $parsedown = new Parsedown();
+            //uploads are untrusted: escape embedded HTML and defuse javascript: links,
+            //otherwise anyone could run script on this domain
+            $parsedown->setSafeMode(true);
             $htmlContent = $parsedown->text($content);
 
             return renderTemplate('markdown.html.php', [
