@@ -204,6 +204,23 @@ Upload local image "test.jpg" to pictshare
 }
 ```
 
+# passthrough
+
+Apply image modifiers to an uploaded image and get the result back directly. Nothing is stored on the server.
+
+- URL: `https://pictshare.net/api/passthrough/image/[modifiers]`
+- Method: POST (multipart)
+- Body var: `file`, the image to modify
+- Auth: same as upload (`uploadcode` required when `UPLOAD_CODE` is configured, `ALLOWED_SUBNET` applies)
+- Answer: the modified image with status `200`. Errors are JSON: status `403` if access is denied, `400` if the image is missing or invalid
+
+## Example
+
+```
+curl -s -F "file=@myphoto.jpg" -F "uploadcode=YOUR_UPLOAD_CODE" \
+  https://pictshare.net/api/passthrough/image/400x400/forcesize/gray > result.jpg
+```
+
 # album
 
 Create an immutable album (gallery) from a list of already-uploaded file hashes. The returned `.album` URL renders a thumbnail grid of all member files.

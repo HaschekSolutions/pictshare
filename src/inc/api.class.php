@@ -29,6 +29,15 @@ class API
     }
 
     public function passthrough(){
+        //nothing gets hosted here, but processing images for strangers costs CPU and RAM,
+        //so the same upload restrictions apply
+        try {
+            $this->checkUploaderPermissions();
+        } catch (Exception $e) {
+            http_response_code(403);
+            return array('status' => 'err', 'reason' => $e->getMessage());
+        }
+
         $type = $this->url[1];
         array_shift($this->url); //remove the first element which is 'passthrough'
         array_shift($this->url); //remove the second element which is the type so now what's left is the modifiers
@@ -38,17 +47,28 @@ class API
             header('HTTP/1.1 400 Bad Request');
             return array('status' => 'err', 'reason' => 'No file uploaded');
         }
-        $tmp_target = $tmpfile;
-        //$tmp_target = ROOT.DS.'tmp'.DS.'pt-'.md5(rand(1,9999)).basename($_FILES['file']['name']);
-        //move_uploaded_file($tmpfile, $tmp_target);
 
         switch($type) {
             case 'image':
+                //the image controller writes modified versions next to the source file, so every
+                //request works in its own directory. It is removed in a shutdown function because
+                //that also runs after exit() and fatal errors (eg memory limit), unlike finally
+                $workdir = getTempFilePath('passthrough');
+                if (!mkdir($workdir, 0700)) {
+                    http_response_code(500);
+                    return array('status' => 'err', 'reason' => 'Failed to create temp directory');
+                }
+                register_shutdown_function('rrmdir', $workdir);
+                $tmp_target = $workdir . DS . 'source';
+                if (!copy($tmpfile, $tmp_target)) {
+                    http_response_code(500);
+                    return array('status' => 'err', 'reason' => 'Failed to store temp file');
+                }
+
                 $controller = new ImageController();
                 $upload = $controller->handleUpload($tmp_target, false, true); //only to validate the file
                 if ($upload['status'] == 'ok') {
                     $controller->handleHash($upload['hash'], $this->url, $tmp_target);
-                    unlink($tmp_target); //remove the temporary file
                     exit();
                 }
                 else {

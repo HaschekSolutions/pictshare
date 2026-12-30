@@ -217,6 +217,10 @@ if (file_exists(ROOT . DS . 'notice.txt'))
         CURL example
         <pre><code class="bash">curl -s -F "file=@myphoto.jpg" "<?= getURL() ?>api/passthrough/image/400x400/forcesize/gray" > result.jpg</code></pre>
 
+        <?php if (defined('UPLOAD_CODE') && UPLOAD_CODE != ''): ?>
+        <p><small>This server requires an upload code. Add <code>-F "uploadcode=&lt;your_code&gt;"</code> to your request.</small></p>
+        <?php endif; ?>
+
         If the status code is anything other than "200", it will return an error message in JSON format.
         <pre><code class="json">
 {
