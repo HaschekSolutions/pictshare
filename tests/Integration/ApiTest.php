@@ -56,6 +56,32 @@ class ApiTest extends PictShareTestCase
         $this->assertArrayHasKey('url', $result);
     }
 
+    #[\PHPUnit\Framework\Attributes\TestWith([''])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['  '])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['/?!'])]
+    public function testApiUploadWithoutUsableHashGetsRandomName(string $requested): void
+    {
+        $_REQUEST['hash'] = $requested;
+        try {
+            $result = $this->apiUpload('test.jpg');
+        } finally {
+            unset($_REQUEST['hash']);
+        }
+        $this->assertEquals('ok', $result['status']);
+        $this->assertMatchesRegularExpression('/^[a-z0-9]{6,}\.jpg$/', $result['hash']);
+    }
+
+    public function testApiUploadKeepsRequestedHash(): void
+    {
+        $_REQUEST['hash'] = 'customname';
+        try {
+            $result = $this->apiUpload('test.jpg');
+        } finally {
+            unset($_REQUEST['hash']);
+        }
+        $this->assertEquals('customname.jpg', $result['hash']);
+    }
+
     public function testApiUploadReturnsFiletype(): void
     {
         $result = $this->apiUpload('test.jpg');

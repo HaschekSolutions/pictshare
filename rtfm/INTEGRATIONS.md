@@ -122,7 +122,7 @@ function pictshareUploadImage($path,$hash=false)
     if(!file_exists($path)) return false;
     $request = curl_init('https://pictshare.net/api/upload');
     
-    // only send a hash if there is one, an empty value would be used as the file name
+    // only send a hash if there is one
     $fields = array('file' => curl_file_create($path));
     if($hash) $fields['hash'] = $hash;
 
